@@ -12,16 +12,23 @@ export type Availability = 'all' | 'in-stock';
 /** Smallest threshold that still means "in stock". */
 export const MIN_STOCK_THRESHOLD = 1;
 
+/** Largest threshold sent: `greaterThan` is a GraphQL Int, which rejects values above 2147483647. */
+export const MAX_STOCK_THRESHOLD = 99999;
+
 /**
  * Map a stock selection to the server-side filter. `greaterThan` is inclusive
  * despite its name, so `greaterThan: N` matches stock >= N. Never-stocked
- * products have no inventory record and count as 0.
+ * products have no inventory record and count as 0. N is clamped to
+ * [MIN_STOCK_THRESHOLD, MAX_STOCK_THRESHOLD]; NaN or ±Infinity is the minimum.
  */
 export function buildInventoryFilter(
   sel: Availability | undefined,
   minQuantity?: number
 ): ProductSearchInventoryFilterInput | undefined {
   if (sel !== 'in-stock') return undefined;
-  const n = Math.max(MIN_STOCK_THRESHOLD, Math.floor(minQuantity ?? MIN_STOCK_THRESHOLD));
+  const q = Math.floor(minQuantity ?? MIN_STOCK_THRESHOLD);
+  const n = Number.isFinite(q)
+    ? Math.min(MAX_STOCK_THRESHOLD, Math.max(MIN_STOCK_THRESHOLD, q))
+    : MIN_STOCK_THRESHOLD;
   return { totalQuantity: { greaterThan: n } };
 }

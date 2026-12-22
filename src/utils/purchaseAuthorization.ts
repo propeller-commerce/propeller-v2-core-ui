@@ -1,8 +1,9 @@
 import type { Contact, Customer } from '@propeller-commerce/propeller-sdk-v2';
 
-/** A cart total shape — only the field the limit is compared against. */
+/** A cart total shape — only the field the limit is compared against (incl. VAT). */
 interface CartLike {
-  total?: { totalGross?: number | null } | null;
+  total?: { totalNet?: number | null } | null;
+  purchaseAuthorizationRequired?: boolean | null;
 }
 
 /** Minimal PAC shape, so callers need not import the SDK enum. */
@@ -58,6 +59,8 @@ export function findPurchaserPac(
  * cart to "allowed" reported over-limit carts as checkout-able wherever the
  * caller had not separately loaded one.
  *
+ * Compares `total.totalNet` (incl. VAT); a missing or 0 limit blocks any positive total.
+ *
  * Returns `false` for customers, for contacts acting for no company, and for
  * contacts with no PURCHASER config — none of them are limited.
  */
@@ -67,12 +70,14 @@ export function isOverAuthorizationLimit(
   cart: CartLike | null | undefined
 ): boolean {
   if (!cart) return false;
+  // The API says this cart needs no authorization.
+  if (field<boolean>(cart, 'purchaseAuthorizationRequired') === false) return false;
   const pac = findPurchaserPac(user, companyId);
   if (!pac) return false;
   const limit = field<number>(pac, 'authorizationLimit') ?? 0;
   const total = field<Record<string, unknown>>(cart, 'total');
-  const totalGross = field<number>(total, 'totalGross') ?? 0;
-  return totalGross > limit;
+  const totalNet = field<number>(total, 'totalNet') ?? 0;
+  return totalNet > limit;
 }
 
 /** Inverse of {@link isOverAuthorizationLimit} — reads better at a checkout gate. */

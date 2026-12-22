@@ -29,6 +29,7 @@ export {
   getStockStatus,
   buildInventoryFilter,
   MIN_STOCK_THRESHOLD,
+  MAX_STOCK_THRESHOLD,
   type Availability,
 } from './utils/inventoryHelpers';
 export { getLabel } from './utils/labelHelpers';

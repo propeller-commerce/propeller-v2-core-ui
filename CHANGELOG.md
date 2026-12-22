@@ -4,6 +4,24 @@ All notable changes to `propeller-v2-core-ui` are documented here.
 
 ---
 
+## [0.13.3] - 2026-12-22
+
+### Changed
+
+- **Purchase-authorization limits compare the total incl. VAT.** `isOverAuthorizationLimit` / `isCheckoutAllowed` read
+  the cart's `total.totalNet` (incl. VAT) instead of `total.totalGross` (excl. VAT).
+  A missing or 0 limit still means every cart with a positive total needs authorization. Callers that measure
+  something other than a cart (a quote) pass `{ total: { totalNet } }`. A cart the API marks
+  `purchaseAuthorizationRequired: false` is never over the limit.
+
+### Fixed
+
+- **`buildInventoryFilter` caps the stock threshold at 99999** (new export `MAX_STOCK_THRESHOLD`).
+  `totalQuantity.greaterThan` is a GraphQL Int, so a stock filter above 2147483647 (e.g. a hand-edited
+  `?availability=in-stock:9999999999`) failed the whole product query and a category page showed
+  "Category not found". A NaN or infinite threshold now falls back to the minimum (NaN went out as
+  `greaterThan: null`). (PWP-1107)
+
 ## [0.13.2] - 2026-11-19
 
 ### Security

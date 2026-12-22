@@ -74,6 +74,18 @@ describe('buildInventoryFilter', () => {
     expect(buildInventoryFilter('in-stock', -3)?.totalQuantity?.greaterThan).toBe(1);
   });
 
+  // greaterThan is a GraphQL Int: a value past 2147483647 fails the whole query.
+  it('clamps a huge threshold to the maximum', () => {
+    expect(buildInventoryFilter('in-stock', 99999)?.totalQuantity?.greaterThan).toBe(99999);
+    expect(buildInventoryFilter('in-stock', 3000000000)?.totalQuantity?.greaterThan).toBe(99999);
+  });
+
+  // NaN would go out as `greaterThan: null` (JSON) and fail the query.
+  it('falls back to the minimum for a non-finite threshold', () => {
+    expect(buildInventoryFilter('in-stock', NaN)?.totalQuantity?.greaterThan).toBe(1);
+    expect(buildInventoryFilter('in-stock', Infinity)?.totalQuantity?.greaterThan).toBe(1);
+  });
+
   it('floors a fractional threshold', () => {
     expect(buildInventoryFilter('in-stock', 2.7)?.totalQuantity?.greaterThan).toBe(2);
   });

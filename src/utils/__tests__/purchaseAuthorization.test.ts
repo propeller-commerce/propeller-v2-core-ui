@@ -13,7 +13,7 @@ const contact = (limit: number, companyId: number = 11, role = 'PURCHASER') =>
     },
   }) as never;
 
-const cart = (totalGross: number) => ({ total: { totalGross } });
+const cart = (totalNet: number) => ({ total: { totalNet } });
 
 describe('findPurchaserPac', () => {
   it('finds the config for the company the contact acts for', () => {
@@ -43,6 +43,18 @@ describe('isOverAuthorizationLimit', () => {
     expect(isOverAuthorizationLimit(contact(500), 11, cart(600))).toBe(true);
     expect(isOverAuthorizationLimit(contact(500), 11, cart(500))).toBe(false);
     expect(isOverAuthorizationLimit(contact(500), 11, cart(400))).toBe(false);
+  });
+
+  it('compares the total incl. VAT (totalNet), not excl. VAT (totalGross)', () => {
+    const mixed = { total: { totalGross: 480, totalNet: 580 } };
+    expect(isOverAuthorizationLimit(contact(500), 11, mixed)).toBe(true);
+    expect(isOverAuthorizationLimit(contact(600), 11, mixed)).toBe(false);
+  });
+
+  it('trusts the API when it says the cart needs no authorization', () => {
+    expect(isOverAuthorizationLimit(contact(500), 11, { ...cart(600), purchaseAuthorizationRequired: false })).toBe(false);
+    expect(isOverAuthorizationLimit(contact(500), 11, { ...cart(600), purchaseAuthorizationRequired: true })).toBe(true);
+    expect(isOverAuthorizationLimit(contact(500), 11, { _total: { _totalNet: 600 }, _purchaseAuthorizationRequired: false } as never)).toBe(false);
   });
 
   it('treats a zero limit as authorising nothing', () => {
@@ -78,8 +90,8 @@ describe('underscored SDK shapes', () => {
   });
 
   it('enforces the limit on an underscored user and cart', () => {
-    expect(isOverAuthorizationLimit(underscored, 11, { _total: { _totalGross: 600 } } as never)).toBe(true);
-    expect(isOverAuthorizationLimit(underscored, 11, { _total: { _totalGross: 400 } } as never)).toBe(false);
+    expect(isOverAuthorizationLimit(underscored, 11, { _total: { _totalNet: 600 } } as never)).toBe(true);
+    expect(isOverAuthorizationLimit(underscored, 11, { _total: { _totalNet: 400 } } as never)).toBe(false);
   });
 
   it('handles a mixed shape', () => {
