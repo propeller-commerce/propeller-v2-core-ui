@@ -4,6 +4,16 @@ All notable changes to `propeller-v2-core-ui` are documented here.
 
 ---
 
+## [0.13.4] - 2026-12-24
+
+### Fixed
+
+- **`createServices(client).cart` runs its calls one after the other in the browser**, reads included. The API
+  refuses a write to a cart while another one is running (`CART_CONCURRENT_WRITE_ERROR`), which hit pages that
+  saved two things at once, such as the payment method and the carrier in checkout. A failed call doesn't hold
+  up the next one, and identical `getCart` calls that are still waiting share one request. On a server nothing
+  changes. A `new CartService(client)` of your own is not part of the queue: use `createServices(client).cart`.
+
 ## [0.13.3] - 2026-12-22
 
 ### Changed

@@ -59,6 +59,40 @@ export interface Services {
 
 const servicesByClient = new WeakMap<GraphQLClient, Services>();
 
+// One queue for the page, not per client: Vue can hand components the same client in different wrappers.
+let lastCartCall: Promise<unknown> = Promise.resolve();
+let cartWrites = 0;
+
+/**
+ * The cart service with its calls one after the other, reads included: the API refuses a write to a
+ * cart while another one is running (CART_CONCURRENT_WRITE_ERROR). A failed call doesn't hold up the
+ * next. Identical `getCart` calls that are still waiting share one request, because every mounted
+ * cart component may ask for the same cart.
+ * ponytail: per page, so two browser tabs can still collide; navigator.locks if that matters.
+ */
+function oneAtATime(cart: CartService): CartService {
+  const waitingReads = new Map<string, Promise<unknown>>();
+  return new Proxy(cart, {
+    get(target, name) {
+      const method = Reflect.get(target, name);
+      if (typeof method !== 'function') return method;
+      return (...args: unknown[]) => {
+        // A read asked for after a write has to see that write, so it never joins an earlier read.
+        const read = name === 'getCart' ? `${cartWrites} ${JSON.stringify(args)}` : null;
+        if (read === null) cartWrites++;
+        else if (waitingReads.has(read)) return waitingReads.get(read);
+        const call = lastCartCall.then(() => {
+          if (read !== null) waitingReads.delete(read);
+          return method.apply(target, args);
+        });
+        lastCartCall = call.catch(() => undefined);
+        if (read !== null) waitingReads.set(read, call);
+        return call;
+      };
+    },
+  });
+}
+
 /**
  * Build (or retrieve cached) `Services` for a given `GraphQLClient`.
  *
@@ -69,9 +103,11 @@ export function createServices(client: GraphQLClient): Services {
   const cached = servicesByClient.get(client);
   if (cached) return cached;
 
+  const cart = new CartService(client);
   const services: Services = {
     product: new ProductService(client),
-    cart: new CartService(client),
+    // Only in the browser: a client on a server can be shared by visitors, who would wait for each other.
+    cart: 'window' in globalThis ? oneAtATime(cart) : cart,
     user: new UserService(client),
     category: new CategoryService(client),
     order: new OrderService(client),

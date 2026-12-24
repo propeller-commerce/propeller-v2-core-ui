@@ -26,7 +26,7 @@ The returned `Services` object groups SDK calls by domain:
 
 ```ts
 services.auth        // login, register, logout, refreshToken
-services.cart        // create, addItem, updateItem, removeItem, setPaymethod, …
+services.cart        // create, addItem, …; in the browser one call at a time
 services.orders      // list, get, setStatus (accept quote), submit
 services.products    // getById, getByCategoryId, getBySearch, getByCluster
 services.companies   // get, listContacts, addContact, …

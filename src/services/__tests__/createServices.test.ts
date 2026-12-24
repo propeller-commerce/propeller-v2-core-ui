@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { GraphQLClient } from '@propeller-commerce/propeller-sdk-v2';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { CartService, GraphQLClient } from '@propeller-commerce/propeller-sdk-v2';
 import { createServices, type Services } from '../createServices';
 
 /**
@@ -71,5 +71,74 @@ describe('createServices', () => {
     const b = createServices(makeClient());
     expect(b).not.toBe(a);
     expect(b.cart).not.toBe(a.cart);
+  });
+});
+
+describe('createServices().cart calls', () => {
+  /** Every cart call logs its start and end, takes a few ms, and fails for the cart id 'bad'. */
+  function slowCart() {
+    const log: string[] = [];
+    const slow = (name: string) => async ({ id, cartId }: { id?: string; cartId?: string }) => {
+      const label = `${name} ${id ?? cartId}`;
+      log.push(`> ${label}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      log.push(`< ${label}`);
+      if (id === 'bad') throw new Error('refused');
+      return { cartId: id ?? cartId } as never;
+    };
+    vi.spyOn(CartService.prototype, 'getCart').mockImplementation(slow('read') as never);
+    vi.spyOn(CartService.prototype, 'updateCart').mockImplementation(slow('write') as never);
+    return log;
+  }
+  const write = (cart: CartService, id: string) => cart.updateCart({ id } as never);
+  const read = (cart: CartService, cartId: string) => cart.getCart({ cartId } as never);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('run one after the other in the browser, also after a failed one', async () => {
+    vi.stubGlobal('window', {});
+    const log = slowCart();
+    const { cart } = createServices(makeClient());
+    const results = await Promise.allSettled([write(cart, 'a'), write(cart, 'bad'), read(cart, 'a'), write(cart, 'b')]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled']);
+    expect(log).toEqual([
+      '> write a', '< write a', '> write bad', '< write bad', '> read a', '< read a', '> write b', '< write b',
+    ]);
+  });
+
+  it('share one request between identical reads that still wait, never across a write', async () => {
+    vi.stubGlobal('window', {});
+    const log = slowCart();
+    const { cart } = createServices(makeClient());
+    await Promise.all([read(cart, 'a'), read(cart, 'a'), read(cart, 'b'), write(cart, 'a'), read(cart, 'a')]);
+    expect(log.filter((l) => l.startsWith('>'))).toEqual(['> read a', '> read b', '> write a', '> read a']);
+  });
+
+  it('a read asked for while the same read runs gets its own, fresh request', async () => {
+    vi.stubGlobal('window', {});
+    const log = slowCart();
+    const { cart } = createServices(makeClient());
+    const first = read(cart, 'a');
+    await null; // the first read has started
+    expect(log).toEqual(['> read a']);
+    await Promise.all([first, read(cart, 'a')]);
+    expect(log).toEqual(['> read a', '< read a', '> read a', '< read a']);
+  });
+
+  it('of different clients wait for each other too', async () => {
+    vi.stubGlobal('window', {});
+    const log = slowCart();
+    await Promise.all([write(createServices(makeClient()).cart, 'a'), write(createServices(makeClient()).cart, 'b')]);
+    expect(log).toEqual(['> write a', '< write a', '> write b', '< write b']);
+  });
+
+  it('are not queued on a server, where visitors can share a client', async () => {
+    const log = slowCart();
+    const { cart } = createServices(makeClient());
+    await Promise.all([write(cart, 'a'), write(cart, 'b')]);
+    expect(log.slice(0, 2)).toEqual(['> write a', '> write b']);
   });
 });
